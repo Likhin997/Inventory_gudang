@@ -16,6 +16,7 @@ import { exportToExcel, exportPDFTable } from '../../utils/exportUtils';
 
 export const StockOpnameView: React.FC = () => {
   const service = InventoryService.getInstance();
+  const isSuperAdmin = service.currentUser?.role === 'SUPERADMIN';
   const [showNewOpnameModal, setShowNewOpnameModal] = useState(false);
   const [opnameNotes, setOpnameNotes] = useState('Stock Opname Rutin Akhir Bulan');
   const [opnameCategoryFilter, setOpnameCategoryFilter] = useState('ALL');
@@ -52,11 +53,15 @@ export const StockOpnameView: React.FC = () => {
   };
 
   const handleSaveOpname = (autoApplyAdjustments: boolean) => {
+    if (autoApplyAdjustments && !isSuperAdmin) {
+      alert('Akses ditolak: hanya Super Admin yang dapat menyimpan dan menyesuaikan stok sistem otomatis.');
+      return;
+    }
     try {
       const opname = service.createStockOpname({
         notes: opnameNotes,
         items: opnameItems,
-        autoAdjust: autoApplyAdjustments
+        autoAdjust: isSuperAdmin ? autoApplyAdjustments : false
       });
 
       alert(`✅ Stock Opname berhasil disimpan! ${autoApplyAdjustments ? 'Stok sistem telah disesuaikan otomatis.' : ''}`);
@@ -268,25 +273,33 @@ export const StockOpnameView: React.FC = () => {
             {/* Actions */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-100">
               <span className="text-xs text-slate-500">
-                Pilih opsi simpan dengan atau tanpa update otomatis stok sistem.
+                {isSuperAdmin
+                  ? 'Pilih opsi simpan dengan atau tanpa update otomatis stok sistem.'
+                  : 'Mode Catatan: Hanya Super Admin yang dapat menyesuaikan stok sistem secara otomatis.'}
               </span>
 
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => handleSaveOpname(false)}
-                  className="px-3 py-1.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"
+                  className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
+                    isSuperAdmin
+                      ? 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
+                      : 'bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs px-4'
+                  }`}
                 >
                   Simpan Catatan Saja
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleSaveOpname(true)}
-                  className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
-                >
-                  <Sliders className="h-3.5 w-3.5" />
-                  <span>Simpan & Sesuaikan Stok Sistem Otomatis</span>
-                </button>
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleSaveOpname(true)}
+                    className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
+                  >
+                    <Sliders className="h-3.5 w-3.5" />
+                    <span>Simpan & Sesuaikan Stok Sistem Otomatis</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

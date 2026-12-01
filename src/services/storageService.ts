@@ -1766,18 +1766,22 @@ export class InventoryService {
   }): StockOpname {
     const opnameNumber = `OPN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(Math.random() * 900 + 100)}`;
     const shouldAutoAdjust = params.autoAdjustStock ?? params.autoAdjust ?? false;
+    if (shouldAutoAdjust && this.currentUser?.role !== 'SUPERADMIN') {
+      throw new Error('Hanya Super Admin yang dapat menyimpan dan menyesuaikan stok sistem secara otomatis.');
+    }
     const rawList = params.details || params.items || [];
     
     let totalDifference = 0;
     const computedDetails = rawList.map(d => {
       const item = this.getItemById(d.itemId);
       if (!item) throw new Error(`Barang ${d.itemId} tidak valid!`);
-      const diff = Number((d.physicalStock - item.currentStock).toFixed(2));
+      const systemStockBefore = item.currentStock;
+      const diff = Number((d.physicalStock - systemStockBefore).toFixed(2));
       totalDifference += diff;
 
       // If auto adjustment is enabled
       if (shouldAutoAdjust && diff !== 0) {
-        const stockBefore = item.currentStock;
+        const stockBefore = systemStockBefore;
         item.currentStock = d.physicalStock;
         item.updatedAt = new Date().toISOString();
 
@@ -1807,7 +1811,7 @@ export class InventoryService {
         itemName: item.name,
         categoryType: item.categoryType,
         unit: item.unit,
-        systemStock: item.currentStock,
+        systemStock: systemStockBefore,
         physicalStock: d.physicalStock,
         difference: diff,
         notes: d.notes || '',
