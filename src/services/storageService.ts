@@ -43,6 +43,7 @@ import {
 export class InventoryService {
   private static instance: InventoryService;
   private isSyncing = false;
+  private pendingSync = false;
   private syncTimeout: any = null;
   private lastDataFingerprint: string = '';
 
@@ -170,7 +171,10 @@ export class InventoryService {
   }
   
   public async syncToApi() {
-    if (this.isSyncing) return;
+    if (this.isSyncing) {
+      this.pendingSync = true;
+      return;
+    }
     this.isSyncing = true;
     try {
       const data = {
@@ -209,6 +213,10 @@ export class InventoryService {
       logger.addLog('error', 'Storage:SyncToApiFailed', err?.message || 'Gagal menyimpan perubahan ke database backend', err, err?.stack);
     } finally {
       this.isSyncing = false;
+      if (this.pendingSync) {
+        this.pendingSync = false;
+        this.syncToApi().catch(err => console.error("Queued API Sync failed:", err));
+      }
     }
   }
 

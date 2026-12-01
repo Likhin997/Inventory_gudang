@@ -108,6 +108,34 @@ router.get("/", async (req, res) => {
   }
 });
 
+const INTEGER_FIELDS = new Set([
+  'quantity', 'stockBefore', 'stockAfter', 'currentStock', 'minStock', 'minimumStock',
+  'defaultPrice', 'price', 'unitPrice', 'availableCount', 'outCount', 'brokenCount',
+  'installedCount', 'metersUsed', 'lengthUsed', 'itemsCheckedCount', 'totalDifference',
+  'itemCount', 'membersCount'
+]);
+
+const TEAM_MATERIAL_DEFAULTS: Record<string, string | number> = {
+  itemId: 'unknown-item',
+  itemName: 'Material',
+  teamId: 'unknown-team',
+  teamName: 'Unknown Team',
+  techId: 'unknown-tech',
+  techName: 'Unknown Tech',
+  quantity: 0,
+  unit: 'pcs',
+  status: 'SISA',
+  dateIssued: new Date().toISOString().slice(0, 10),
+};
+
+function chunkArray<T>(arr: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) {
+    chunks.push(arr.slice(i, i + size));
+  }
+  return chunks;
+}
+
 router.post("/", async (req, res) => {
   const reqStart = Date.now();
   try {
@@ -118,9 +146,11 @@ router.post("/", async (req, res) => {
 
     await db.transaction(async (tx) => {
       const syncTable = async (tableDef: any, records: any[], tableName: string, recordsToDelete: string[] = []) => {
-        // Always process deletions even if records is empty
+        // Always process deletions even if records is empty (chunked to stay well under PostgreSQL parameter limits)
         if (recordsToDelete && recordsToDelete.length > 0) {
-            await tx.delete(tableDef).where(inArray(tableDef.id, recordsToDelete));
+          for (const idChunk of chunkArray(recordsToDelete, 500)) {
+            await tx.delete(tableDef).where(inArray(tableDef.id, idChunk));
+          }
         }
 
         if (!records || !Array.isArray(records) || records.length === 0) return;
@@ -128,16 +158,32 @@ router.post("/", async (req, res) => {
         // Deduplicate and sanitize
         const uniqueRecords = [];
         const seen = new Set();
-        for (let r of records) {
+        for (const r of records) {
           if (r && r.id && !seen.has(r.id)) {
             seen.add(r.id);
             
-            // Sanitize timestamps (empty strings to null)
-            const cleanRecord = { ...r };
+            const cleanRecord: any = { ...r };
             for (const key in cleanRecord) {
-                if (cleanRecord[key] === '') {
-                    cleanRecord[key] = null;
+              const val = cleanRecord[key];
+              if (val === '') {
+                cleanRecord[key] = null;
+              }
+              if (INTEGER_FIELDS.has(key) && cleanRecord[key] !== null && cleanRecord[key] !== undefined) {
+                const num = Number(cleanRecord[key]);
+                cleanRecord[key] = Number.isFinite(num) ? Math.round(num) : null;
+              }
+            }
+
+            if (cleanRecord.createdAt === null || cleanRecord.createdAt === undefined) {
+              delete cleanRecord.createdAt;
+            }
+
+            if (tableName === 'teamMaterials') {
+              for (const [reqKey, defVal] of Object.entries(TEAM_MATERIAL_DEFAULTS)) {
+                if (cleanRecord[reqKey] === null || cleanRecord[reqKey] === undefined || cleanRecord[reqKey] === '') {
+                  cleanRecord[reqKey] = defVal;
                 }
+              }
             }
             
             uniqueRecords.push(cleanRecord);
@@ -164,28 +210,34 @@ router.post("/", async (req, res) => {
           }
         }
         
-        // ONLY delete the records we are replacing, so we don't erase other admins' concurrent new records!
+        // ONLY delete the records we are replacing, chunked to stay well under PostgreSQL's 65535 parameter limit
         const payloadIds = uniqueRecords.map(r => r.id);
-        
-        if (payloadIds.length > 0) {
-            await tx.delete(tableDef).where(inArray(tableDef.id, payloadIds));
+        for (const idChunk of chunkArray(payloadIds, 500)) {
+          await tx.delete(tableDef).where(inArray(tableDef.id, idChunk));
         }
         
+        // Insert in chunks of 200 rows (max ~6800 bind parameters per query, well below PostgreSQL's 65535 limit)
+        const insertChunks = chunkArray(uniqueRecords, 200);
         try {
-          await tx.insert(tableDef).values(uniqueRecords);
+          for (const chunk of insertChunks) {
+            await tx.insert(tableDef).values(chunk);
+          }
         } catch (err: any) {
-          if (err?.code === '42703') {
+          const errCode = err?.code || err?.cause?.code;
+          if (errCode === '42703') {
             try {
               await runSelfHealMigrations();
-              await tx.insert(tableDef).values(uniqueRecords);
+              for (const chunk of insertChunks) {
+                await tx.insert(tableDef).values(chunk);
+              }
               return;
             } catch (retryErr) {
               console.warn(`Retry insert into ${tableName} after migration failed:`, retryErr);
             }
           }
-          console.error(`[${getTimestampWIB()}] [SYNC:ERROR] Gagal insert tabel ${tableName}: ${err.message}`);
-          if (err.cause) console.error("CAUSE:", err.cause);
-          throw err;
+          const rootCause = err?.cause?.message || err?.message || 'Unknown SQL error';
+          console.error(`[${getTimestampWIB()}] [SYNC:ERROR] Gagal insert tabel ${tableName}: ${rootCause}`);
+          throw Object.assign(new Error(`Gagal sinkronisasi tabel ${tableName}: ${rootCause}`), { cause: err?.cause || err });
         }
       };
 
@@ -212,8 +264,9 @@ router.post("/", async (req, res) => {
     res.json({ success: true });
   } catch (err: any) {
     const elapsed = Date.now() - reqStart;
-    console.error(`[${getTimestampWIB()}] [SYNC:POST] ❌ Error (${elapsed}ms):`, err?.message || err);
-    res.status(500).json({ error: err.message });
+    const msg = err?.cause?.message || err?.message || 'Internal Server Error';
+    console.error(`[${getTimestampWIB()}] [SYNC:POST] ❌ Error (${elapsed}ms):`, msg);
+    res.status(500).json({ error: msg });
   }
 });
 
