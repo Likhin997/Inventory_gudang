@@ -202,6 +202,7 @@ export interface CableUsage {
   purpose: string;
   notes: string;
   isFinished?: boolean;
+  psbDate?: string;
   performedBy: string;
 }
 

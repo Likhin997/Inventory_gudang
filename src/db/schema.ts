@@ -181,6 +181,7 @@ export const cableUsages = pgTable('cable_usages', {
   teamId: text('team_id'),
   teamName: text('team_name'),
   customerName: text('customer_name'),
+  psbDate: text('psb_date'),
   metersUsed: integer('meters_used'),
   date: text('date'),
   project: text('project'),

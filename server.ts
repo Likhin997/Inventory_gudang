@@ -118,6 +118,7 @@ export async function runSelfHealMigrations() {
       -- Ensure cable_usages columns exist
       ALTER TABLE cable_usages ADD COLUMN IF NOT EXISTS is_finished BOOLEAN DEFAULT false;
       ALTER TABLE cable_usages ADD COLUMN IF NOT EXISTS customer_name TEXT;
+      ALTER TABLE cable_usages ADD COLUMN IF NOT EXISTS psb_date TEXT;
       ALTER TABLE cable_usages ADD COLUMN IF NOT EXISTS item_code TEXT;
       ALTER TABLE cable_usages ADD COLUMN IF NOT EXISTS length_used INTEGER;
       ALTER TABLE cable_usages ADD COLUMN IF NOT EXISTS meters_used INTEGER;

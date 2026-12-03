@@ -16,6 +16,7 @@ import {
 import { InventoryService } from '../../services/storageService';
 import { Item, CableUsageLog } from '../../types/inventory';
 import { exportToExcel, exportPDFTable } from '../../utils/exportUtils';
+import { getTodayInAsiaJakarta } from '../../utils/dateUtils';
 
 interface CableManagementViewProps {
   onOpenCableIn?: (item?: Item) => void;
@@ -47,6 +48,7 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
   const isSuperAdmin = service.currentUser?.role === 'SUPERADMIN';
   const [emptyModal, setEmptyModal] = useState<{logId: string, itemName: string} | null>(null);
   const [emptyCustomerName, setEmptyCustomerName] = useState('');
+  const [emptyPsbDate, setEmptyPsbDate] = useState(() => getTodayInAsiaJakarta());
   const [emptyCustomerError, setEmptyCustomerError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<{
     type: 'CABLE_LOG' | 'CABLE_ITEM';
@@ -81,7 +83,20 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
   const handleOpenEmptyModal = (logId: string, itemName: string) => {
     setEmptyModal({ logId, itemName });
     setEmptyCustomerName('');
+    setEmptyPsbDate(getTodayInAsiaJakarta());
     setEmptyCustomerError('');
+  };
+
+  const getEffectivePsbDate = (log: CableUsageLog): string => {
+    if (log.psbDate && /^\d{4}-\d{2}-\d{2}/.test(log.psbDate)) {
+      return log.psbDate.slice(0, 10);
+    }
+    const text = `${log.notes || ''} ${log.purpose || ''}`;
+    const match = text.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+    if (match) {
+      return match[1];
+    }
+    return (log.date || '').slice(0, 10);
   };
 
   const handleMarkEmpty = () => {
@@ -92,12 +107,17 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
       return;
     }
 
+    const selectedPsbDate = emptyPsbDate && /^\d{4}-\d{2}-\d{2}$/.test(emptyPsbDate)
+      ? emptyPsbDate
+      : getTodayInAsiaJakarta();
+
     try {
       const log = service.cableUsages.find(m => m.id === emptyModal.logId);
       if (log) {
         log.isFinished = true;
         log.customerName = trimmed;
-        const psbNote = `Note Psb An "${trimmed}"`;
+        log.psbDate = selectedPsbDate;
+        const psbNote = `Note Psb An "${trimmed}" (${selectedPsbDate})`;
         log.notes = log.notes ? `${log.notes} | ${psbNote}` : psbNote;
         log.purpose = log.purpose ? `${log.purpose} (${psbNote})` : psbNote;
         
@@ -105,13 +125,14 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
           'CABLE_HABIS',
           'CABLE',
           log.id,
-          `Kabel ${log.itemName} ditandai habis - ${psbNote}`
+          `Kabel ${log.itemName} ditandai habis - ${psbNote} | Tgl PSB: ${selectedPsbDate}`
         );
 
         service.persistAll();
         showToast(`✅ Stok kabel berhasil ditandai habis (${psbNote}).`);
         setEmptyModal(null);
         setEmptyCustomerName('');
+        setEmptyPsbDate(getTodayInAsiaJakarta());
         setEmptyCustomerError('');
       } else {
         showToast('❌ Gagal: Log tidak ditemukan.', 'error');
@@ -235,13 +256,13 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
 
   const totalUsedFiltered = filteredLogs.reduce((acc, curr) => acc + curr.metersUsed, 0);
 
-  // Group by team for visual charts (filtered by accumulation date setting)
+  // Group by team for visual charts (filtered by PSB date setting)
   const techUsageAgg = React.useMemo(() => {
     const agg: Record<string, number> = {};
     (service.cableUsages || []).forEach(u => {
-      const logDate = (u.date || '').slice(0, 10);
-      if (accumStartDate && logDate < accumStartDate) return;
-      if (accumEndDate && logDate > accumEndDate) return;
+      const psbDate = getEffectivePsbDate(u);
+      if (accumStartDate && psbDate < accumStartDate) return;
+      if (accumEndDate && psbDate > accumEndDate) return;
       const key = u.techName || u.teamName || 'Tanpa Nama';
       agg[key] = (agg[key] || 0) + (Number(u.metersUsed) || 0);
     });
@@ -252,6 +273,7 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
     const data = filteredLogs.map((l, idx) => ({
       No: idx + 1,
       Tanggal: l.date,
+      'Tanggal PSB': l.psbDate || '-',
       'Jenis Kabel': l.itemName,
       'Team Bertugas': l.techName,
       'Teknisi PIC': l.techName,
@@ -427,12 +449,12 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
             </span>
           </div>
 
-          {/* Setting Filter Tanggal Akumulasi */}
+          {/* Setting Filter Tanggal PSB Akumulasi */}
           <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-bold text-slate-700 flex items-center gap-1">
                 <Calendar className="h-3.5 w-3.5 text-blue-600" />
-                <span>Filter Tanggal Akumulasi</span>
+                <span>Filter Tanggal PSB</span>
               </span>
               {(accumStartDate || accumEndDate) && (
                 <button
@@ -454,7 +476,7 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
                 value={accumStartDate}
                 onChange={(e) => setAccumStartDate(e.target.value)}
                 className="w-full text-[11px] bg-white border border-slate-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono text-slate-700"
-                title="Dari Tanggal"
+                title="Dari Tanggal PSB"
               />
               <span className="text-[11px] text-slate-400">s/d</span>
               <input
@@ -462,7 +484,7 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
                 value={accumEndDate}
                 onChange={(e) => setAccumEndDate(e.target.value)}
                 className="w-full text-[11px] bg-white border border-slate-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono text-slate-700"
-                title="Sampai Tanggal"
+                title="Sampai Tanggal PSB"
               />
             </div>
 
@@ -484,13 +506,13 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const today = new Date().toISOString().slice(0, 10);
+                  const today = getTodayInAsiaJakarta();
                   setAccumStartDate(today);
                   setAccumEndDate(today);
                 }}
                 className={`px-2 py-0.5 rounded border transition-colors ${
-                  accumStartDate === new Date().toISOString().slice(0, 10) &&
-                  accumEndDate === new Date().toISOString().slice(0, 10)
+                  accumStartDate === getTodayInAsiaJakarta() &&
+                  accumEndDate === getTodayInAsiaJakarta()
                     ? 'bg-blue-600 text-white border-blue-600 font-semibold'
                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                 }`}
@@ -500,9 +522,29 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const now = new Date();
-                  const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-                  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+                  const todayStr = getTodayInAsiaJakarta();
+                  const [y, m, d] = todayStr.split('-').map(Number);
+                  const base = new Date(Date.UTC(y, m - 1, d));
+                  const dayOfWeek = base.getUTCDay(); // 0=Min, 1=Sen, ...
+                  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+                  const monday = new Date(base);
+                  monday.setUTCDate(base.getUTCDate() + diffToMonday);
+                  const sunday = new Date(monday);
+                  sunday.setUTCDate(monday.getUTCDate() + 6);
+                  setAccumStartDate(monday.toISOString().slice(0, 10));
+                  setAccumEndDate(sunday.toISOString().slice(0, 10));
+                }}
+                className="px-2 py-0.5 rounded border bg-white text-slate-600 border-slate-200 hover:bg-slate-100 transition-colors"
+              >
+                Minggu Ini
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const todayStr = getTodayInAsiaJakarta();
+                  const [y, m] = todayStr.split('-').map(Number);
+                  const firstDay = `${y}-${String(m).padStart(2, '0')}-01`;
+                  const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
                   setAccumStartDate(firstDay);
                   setAccumEndDate(lastDay);
                 }}
@@ -782,6 +824,11 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
                               Sudah Habis
                             </span>
                           )}
+                          {log.psbDate && (
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                              PSB: {log.psbDate}
+                            </span>
+                          )}
                         </div>
                         {log.purpose && (
                           <p className="text-[10px] text-slate-500 mt-0.5">{log.purpose}</p>
@@ -925,6 +972,20 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
                   Apakah Anda yakin ingin menandai kabel <span className="font-bold text-slate-900">{emptyModal.itemName}</span> di tangan teknisi ini menjadi habis?
                 </p>
 
+                {/* Input Tanggal PSB (Default Hari Ini) */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-800 mb-1">
+                    Tanggal PSB <span className="text-slate-500 font-normal">(Default: Hari Ini)</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={emptyPsbDate}
+                    onChange={(e) => setEmptyPsbDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+
                 {/* Input Nama Pelanggan (Wajib Diisi) */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-1">
@@ -956,7 +1017,7 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
                     <p className="text-[11px] text-slate-500 mt-1">
                       Catatan di log riwayat:{' '}
                       <span className="font-semibold text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded font-mono">
-                        Note Psb An &quot;{emptyCustomerName.trim() || '...'}&quot;
+                        Note Psb An &quot;{emptyCustomerName.trim() || '...'}&quot; ({emptyPsbDate || getTodayInAsiaJakarta()})
                       </span>
                     </p>
                   )}
