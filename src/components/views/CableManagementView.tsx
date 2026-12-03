@@ -31,6 +31,8 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
   const [selectedTeam, setSelectedTeam] = useState('ALL');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [accumStartDate, setAccumStartDate] = useState('');
+  const [accumEndDate, setAccumEndDate] = useState('');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [returnModal, setReturnModal] = useState<{ logId: string, itemName: string, maxQty: number } | null>(null);
   const [returnQty, setReturnQty] = useState<number>(0);
@@ -233,11 +235,18 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
 
   const totalUsedFiltered = filteredLogs.reduce((acc, curr) => acc + curr.metersUsed, 0);
 
-  // Group by team for visual charts
-  const techUsageAgg: Record<string, number> = {};
-  service.cableUsages.forEach(u => {
-    techUsageAgg[u.techName] = (techUsageAgg[u.techName] || 0) + u.metersUsed;
-  });
+  // Group by team for visual charts (filtered by accumulation date setting)
+  const techUsageAgg = React.useMemo(() => {
+    const agg: Record<string, number> = {};
+    (service.cableUsages || []).forEach(u => {
+      const logDate = (u.date || '').slice(0, 10);
+      if (accumStartDate && logDate < accumStartDate) return;
+      if (accumEndDate && logDate > accumEndDate) return;
+      const key = u.techName || u.teamName || 'Tanpa Nama';
+      agg[key] = (agg[key] || 0) + (Number(u.metersUsed) || 0);
+    });
+    return agg;
+  }, [service.cableUsages, accumStartDate, accumEndDate, tick]);
 
   const handleExportExcel = () => {
     const data = filteredLogs.map((l, idx) => ({
@@ -408,30 +417,140 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         {/* Left: Summary per Team */}
         <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Users className="h-4 w-4 text-blue-600" />
               <span>Akumulasi Pemakaian per Team</span>
             </h3>
+            <span className="text-[11px] font-mono font-bold text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded">
+              {Object.values(techUsageAgg).reduce((a, b) => a + b, 0).toLocaleString('id-ID')} m
+            </span>
+          </div>
+
+          {/* Setting Filter Tanggal Akumulasi */}
+          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 space-y-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-slate-700 flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5 text-blue-600" />
+                <span>Filter Tanggal Akumulasi</span>
+              </span>
+              {(accumStartDate || accumEndDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccumStartDate('');
+                    setAccumEndDate('');
+                  }}
+                  className="text-red-600 hover:underline font-semibold"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                value={accumStartDate}
+                onChange={(e) => setAccumStartDate(e.target.value)}
+                className="w-full text-[11px] bg-white border border-slate-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono text-slate-700"
+                title="Dari Tanggal"
+              />
+              <span className="text-[11px] text-slate-400">s/d</span>
+              <input
+                type="date"
+                value={accumEndDate}
+                onChange={(e) => setAccumEndDate(e.target.value)}
+                className="w-full text-[11px] bg-white border border-slate-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono text-slate-700"
+                title="Sampai Tanggal"
+              />
+            </div>
+
+            <div className="flex items-center gap-1 flex-wrap text-[10px]">
+              <button
+                type="button"
+                onClick={() => {
+                  setAccumStartDate('');
+                  setAccumEndDate('');
+                }}
+                className={`px-2 py-0.5 rounded border transition-colors ${
+                  !accumStartDate && !accumEndDate
+                    ? 'bg-blue-600 text-white border-blue-600 font-semibold'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Semua
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const today = new Date().toISOString().slice(0, 10);
+                  setAccumStartDate(today);
+                  setAccumEndDate(today);
+                }}
+                className={`px-2 py-0.5 rounded border transition-colors ${
+                  accumStartDate === new Date().toISOString().slice(0, 10) &&
+                  accumEndDate === new Date().toISOString().slice(0, 10)
+                    ? 'bg-blue-600 text-white border-blue-600 font-semibold'
+                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                Hari Ini
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const now = new Date();
+                  const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+                  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10);
+                  setAccumStartDate(firstDay);
+                  setAccumEndDate(lastDay);
+                }}
+                className="px-2 py-0.5 rounded border bg-white text-slate-600 border-slate-200 hover:bg-slate-100 transition-colors"
+              >
+                Bulan Ini
+              </button>
+              {(startDate || endDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccumStartDate(startDate);
+                    setAccumEndDate(endDate);
+                  }}
+                  className="px-2 py-0.5 rounded border bg-white text-blue-700 border-blue-200 hover:bg-blue-50 font-semibold transition-colors"
+                  title="Samakan dengan filter tanggal tabel log"
+                >
+                  Samakan Filter Log
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2.5">
-            {Object.entries(techUsageAgg).map(([techName, meters]) => {
-              const maxVal = Math.max(...Object.values(techUsageAgg), 1);
-              const percentage = Math.round((meters / maxVal) * 100);
+            {Object.keys(techUsageAgg).length === 0 ? (
+              <div className="p-4 rounded bg-slate-50 border border-slate-100 text-center text-xs text-slate-400">
+                Tidak ada pemakaian kabel pada rentang tanggal yang dipilih.
+              </div>
+            ) : (
+              Object.entries(techUsageAgg)
+                .sort((a, b) => b[1] - a[1])
+                .map(([techName, meters]) => {
+                  const maxVal = Math.max(...Object.values(techUsageAgg), 1);
+                  const percentage = Math.round((meters / maxVal) * 100);
 
-              return (
-                <div key={techName} className="p-2.5 rounded bg-slate-50 border border-slate-100">
-                  <div className="flex justify-between text-xs mb-1">
-                    <span className="font-semibold text-slate-900">{techName}</span>
-                    <span className="font-mono font-bold text-green-700">{ (meters ?? 0).toLocaleString('id-ID')} m</span>
-                  </div>
-                  <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
-                    <div className="h-full bg-green-500 rounded-full" style={{ width: `${percentage}%` }} />
-                  </div>
-                </div>
-              );
-            })}
+                  return (
+                    <div key={techName} className="p-2.5 rounded bg-slate-50 border border-slate-100">
+                      <div className="flex justify-between text-xs mb-1">
+                        <span className="font-semibold text-slate-900">{techName}</span>
+                        <span className="font-mono font-bold text-green-700">{(meters ?? 0).toLocaleString('id-ID')} m</span>
+                      </div>
+                      <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
+                        <div className="h-full bg-green-500 rounded-full" style={{ width: `${percentage}%` }} />
+                      </div>
+                    </div>
+                  );
+                })
+            )}
           </div>
 
           <div className="p-3 rounded bg-blue-50 border border-blue-100 text-xs text-blue-900">
