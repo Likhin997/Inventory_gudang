@@ -9,7 +9,9 @@ import {
   Sliders,
   AlertTriangle,
   FileSpreadsheet,
-  FileText
+  FileText,
+  Trash2,
+  X
 } from 'lucide-react';
 import { InventoryService } from '../../services/storageService';
 import { Item } from '../../types/inventory';
@@ -25,6 +27,7 @@ export const GeneralItemsView: React.FC<GeneralItemsViewProps> = ({
   onOpenStockOutItem
 }) => {
   const service = InventoryService.getInstance();
+  const isSuperAdmin = service.currentUser?.role === 'SUPERADMIN';
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryType, setCategoryType] = useState<string>('ALL');
 
@@ -32,6 +35,7 @@ export const GeneralItemsView: React.FC<GeneralItemsViewProps> = ({
   const [adjustItem, setAdjustItem] = useState<Item | null>(null);
   const [adjustQty, setAdjustQty] = useState<number>(0);
   const [adjustReason, setAdjustReason] = useState<string>('');
+  const [deleteTargetItem, setDeleteTargetItem] = useState<Item | null>(null);
 
   const generalItems = service.items.filter(i => {
     const generalCategories = ['BARANG_UMUM', 'AKSESORIS', 'PASIF', 'QUANTITY'];
@@ -237,6 +241,16 @@ export const GeneralItemsView: React.FC<GeneralItemsViewProps> = ({
                       - Keluar
                     </button>
                   )}
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTargetItem(item)}
+                      className="p-1.5 rounded bg-slate-100 text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                      title="Hapus Stok Barang (Superadmin)"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -304,6 +318,53 @@ export const GeneralItemsView: React.FC<GeneralItemsViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* DELETE STOCK ITEM MODAL (SUPERADMIN ONLY) */}
+      {isSuperAdmin && deleteTargetItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 text-red-700">
+                <Trash2 className="h-5 w-5" />
+                <h3 className="text-sm font-bold text-slate-900">Hapus Data Stok Barang</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTargetItem(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-700">
+              Yakin ingin menghapus stok barang <strong className="text-slate-900">{deleteTargetItem.name}</strong> ({deleteTargetItem.code})?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeleteTargetItem(null)}
+                className="px-3 py-1.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    service.deleteItem(deleteTargetItem.id);
+                    setDeleteTargetItem(null);
+                  } catch (err: any) {
+                    alert(err.message);
+                  }
+                }}
+                className="px-4 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-xs transition-colors"
+              >
+                Ya, Hapus Stok
+              </button>
+            </div>
           </div>
         </div>
       )}

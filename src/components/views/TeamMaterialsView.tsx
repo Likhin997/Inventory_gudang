@@ -328,6 +328,22 @@ export const TeamMaterialsView: React.FC = () => {
     }
   };
 
+  const handleDeleteTeamTransaction = (trx: StockTransaction) => {
+    if (service.currentUser?.role !== 'SUPERADMIN') return;
+    if (window.confirm(`Yakin ingin menghapus transaksi ${trx.transactionNumber} (${trx.itemName})? Stok gudang akan disesuaikan otomatis.`)) {
+      try {
+        service.deleteTransaction(trx.id);
+        setTick(t => t + 1);
+        showNotification(`Transaksi ${trx.transactionNumber} berhasil dihapus.`);
+        if (typeof service.syncToApi === 'function') {
+          service.syncToApi().catch(console.error);
+        }
+      } catch (err: any) {
+        alert(err.message);
+      }
+    }
+  };
+
   const handleUpdateStatus = async (id: string, newStatus: 'SISA' | 'HABIS') => {
     try {
       service.updateTeamMaterialStatus(id, newStatus);
@@ -980,6 +996,9 @@ export const TeamMaterialsView: React.FC = () => {
                   <th className="px-4 py-3">Stok Gudang</th>
                   <th className="px-4 py-3">Pelaksana</th>
                   <th className="px-4 py-3">Catatan / Keperluan</th>
+                  {service.currentUser?.role === 'SUPERADMIN' && (
+                    <th className="px-4 py-3 text-center">Aksi</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1044,12 +1063,24 @@ export const TeamMaterialsView: React.FC = () => {
                           <div className="text-[10px] text-slate-400 italic truncate">{trx.notes}</div>
                         )}
                       </td>
+                      {service.currentUser?.role === 'SUPERADMIN' && (
+                        <td className="px-4 py-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTeamTransaction(trx)}
+                            className="p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 rounded transition-colors"
+                            title="Hapus Transaksi (Superadmin)"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
                 {teamTransactions.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-4 py-12 text-center text-slate-500">
+                    <td colSpan={service.currentUser?.role === 'SUPERADMIN' ? 10 : 9} className="px-4 py-12 text-center text-slate-500">
                       <History className="h-8 w-8 mx-auto text-slate-300 mb-2" />
                       Tidak ada rekaman transaksi mutasi material tim yang cocok.
                     </td>

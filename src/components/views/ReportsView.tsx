@@ -483,7 +483,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 bg-white">
                   {transactionsInRange.length === 0 ? (
-                    <tr><td colSpan={6} className="py-6 text-center text-slate-500 font-medium">Tidak ada transaksi pada periode ini</td></tr>
+                    <tr><td colSpan={service.currentUser?.role === 'SUPERADMIN' ? 7 : 6} className="py-6 text-center text-slate-500 font-medium">Tidak ada transaksi pada periode ini</td></tr>
                   ) : transactionsInRange.slice().sort((a,b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map(trx => (
                     <tr key={trx.id} className="hover:bg-slate-50">
                       <td className="py-2 px-3 whitespace-nowrap text-slate-500 font-mono">{new Date(trx.date).toLocaleDateString('id-ID')}</td>

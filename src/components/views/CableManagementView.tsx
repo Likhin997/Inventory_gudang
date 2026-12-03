@@ -11,7 +11,7 @@ import {
   FileText,
   Building2,
   Calendar,
-  AlertCircle, X, RotateCcw
+  AlertCircle, X, RotateCcw, Trash2, ArrowDown, ArrowUp
 } from 'lucide-react';
 import { InventoryService } from '../../services/storageService';
 import { Item, CableUsageLog } from '../../types/inventory';
@@ -31,6 +31,7 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
   const [selectedTeam, setSelectedTeam] = useState('ALL');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [returnModal, setReturnModal] = useState<{ logId: string, itemName: string, maxQty: number } | null>(null);
   const [returnQty, setReturnQty] = useState<number>(0);
   const [tick, setTick] = useState(0);
@@ -41,14 +42,38 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
     });
   }, [service]);
 
+  const isSuperAdmin = service.currentUser?.role === 'SUPERADMIN';
   const [emptyModal, setEmptyModal] = useState<{logId: string, itemName: string} | null>(null);
   const [emptyCustomerName, setEmptyCustomerName] = useState('');
   const [emptyCustomerError, setEmptyCustomerError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<{
+    type: 'CABLE_LOG' | 'CABLE_ITEM';
+    id: string;
+    label: string;
+    metersUsed?: number;
+  } | null>(null);
   const [toast, setToast] = useState<{message: string, type: 'success' | 'error'} | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget || !isSuperAdmin) return;
+    try {
+      if (deleteTarget.type === 'CABLE_LOG') {
+        service.deleteCableUsage(deleteTarget.id);
+        showToast('Log pemakaian kabel berhasil dihapus & stok dipulihkan.');
+      } else {
+        service.deleteItem(deleteTarget.id);
+        showToast('Master stok kabel berhasil dihapus.');
+      }
+      setDeleteTarget(null);
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menghapus data.', 'error');
+      setDeleteTarget(null);
+    }
   };
 
   const handleOpenEmptyModal = (logId: string, itemName: string) => {
@@ -189,8 +214,22 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
       }
 
       return true;
+    }).sort((a, b) => {
+      const dateA = (a.date || '').slice(0, 10);
+      const dateB = (b.date || '').slice(0, 10);
+      const cmp = dateA.localeCompare(dateB);
+      if (cmp !== 0) {
+        return sortOrder === 'desc' ? -cmp : cmp;
+      }
+      const fullCmp = (a.date || '').localeCompare(b.date || '');
+      if (fullCmp !== 0) {
+        return sortOrder === 'desc' ? -fullCmp : fullCmp;
+      }
+      return sortOrder === 'desc'
+        ? (b.id || '').localeCompare(a.id || '')
+        : (a.id || '').localeCompare(b.id || '');
     });
-  }, [service.cableUsages, selectedTeam, startDate, endDate, searchTerm, tick]);
+  }, [service.cableUsages, selectedTeam, startDate, endDate, searchTerm, sortOrder, tick]);
 
   const totalUsedFiltered = filteredLogs.reduce((acc, curr) => acc + curr.metersUsed, 0);
 
@@ -300,8 +339,26 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
                   <h3 className="font-bold text-sm text-slate-900 mt-1">{item.name}</h3>
                   <p className="text-xs text-slate-500">{item.brand} • {item.model}</p>
                 </div>
-                <div className="p-2 rounded-lg bg-green-50 text-green-700">
-                  <Cable className="h-4 w-4" />
+                <div className="flex items-center gap-1.5">
+                  <div className="p-2 rounded-lg bg-green-50 text-green-700">
+                    <Cable className="h-4 w-4" />
+                  </div>
+                  {isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeleteTarget({
+                          type: 'CABLE_ITEM',
+                          id: item.id,
+                          label: `${item.name} (${item.code})`
+                        })
+                      }
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                      title="Hapus Stok Kabel (Superadmin)"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -540,6 +597,15 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
                   Hapus Rentang Tanggal
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setSortOrder(prev => (prev === 'desc' ? 'asc' : 'desc'))}
+                className="ml-auto px-2 py-0.5 rounded border text-[11px] bg-white text-blue-700 border-blue-200 hover:bg-blue-50 font-semibold inline-flex items-center gap-1 transition-colors"
+                title="Ubah urutan tanggal"
+              >
+                {sortOrder === 'desc' ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />}
+                <span>Urutkan: {sortOrder === 'desc' ? 'Terbaru' : 'Terlama'}</span>
+              </button>
             </div>
           </div>
 
@@ -548,7 +614,21 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-50 border-b border-slate-200">
                 <tr>
-                  <th className="py-2 px-3 font-bold uppercase text-[10px] text-slate-500 tracking-wider">Tanggal</th>
+                  <th className="py-2 px-3 font-bold uppercase text-[10px] text-slate-500 tracking-wider">
+                    <button
+                      type="button"
+                      onClick={() => setSortOrder(prev => (prev === 'desc' ? 'asc' : 'desc'))}
+                      className="inline-flex items-center gap-1 hover:text-blue-700 transition-colors uppercase"
+                      title={`Urutkan berdasarkan tanggal (${sortOrder === 'desc' ? 'Terbaru' : 'Terlama'})`}
+                    >
+                      <span>Tanggal</span>
+                      {sortOrder === 'desc' ? (
+                        <ArrowDown className="h-3 w-3 text-blue-600" />
+                      ) : (
+                        <ArrowUp className="h-3 w-3 text-blue-600" />
+                      )}
+                    </button>
+                  </th>
                   <th className="py-2 px-3 font-bold uppercase text-[10px] text-slate-500 tracking-wider">Jenis Kabel</th>
                   <th className="py-2 px-3 font-bold uppercase text-[10px] text-slate-500 tracking-wider">Pemakaian</th>
                   <th className="py-2 px-3 font-bold uppercase text-[10px] text-slate-500 tracking-wider">Team / Teknisi</th>
@@ -620,6 +700,23 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
                                 {log.isFinished ? 'Sudah Habis' : 'Tandai Habis'}
                               </button>
                             </>
+                          )}
+                          {isSuperAdmin && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDeleteTarget({
+                                  type: 'CABLE_LOG',
+                                  id: log.id,
+                                  label: `${log.itemName} - ${log.techName} (${log.date})`,
+                                  metersUsed: log.metersUsed
+                                })
+                              }
+                              className="p-1.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors"
+                              title="Hapus Log Transaksi Kabel (Superadmin)"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
                           )}
                         </div>
                       </td>
@@ -769,6 +866,61 @@ export const CableManagementView: React.FC<CableManagementViewProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal (Superadmin Only) */}
+      {isSuperAdmin && deleteTarget && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden border border-slate-200">
+            <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-red-50/50">
+              <div className="flex items-center gap-2 text-red-700">
+                <Trash2 className="h-5 w-5" />
+                <h3 className="font-bold text-slate-900">
+                  {deleteTarget.type === 'CABLE_LOG' ? 'Hapus Transaksi Pemakaian Kabel' : 'Hapus Master Stok Kabel'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="p-1 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3 text-xs text-slate-700">
+              <p>
+                Yakin ingin menghapus{' '}
+                <strong className="text-slate-900">{deleteTarget.label}</strong>?
+              </p>
+              {deleteTarget.type === 'CABLE_LOG' && (deleteTarget.metersUsed || 0) > 0 && (
+                <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-blue-800">
+                  Sisa pemakaian sebanyak <strong>{(deleteTarget.metersUsed || 0).toLocaleString('id-ID')} m</strong> akan dikembalikan otomatis ke stok utama kabel.
+                </div>
+              )}
+              {deleteTarget.type === 'CABLE_ITEM' && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800">
+                  Data master stok kabel ini akan dihapus dari daftar inventory aktif.
+                </div>
+              )}
+            </div>
+            <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold transition-colors"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700 transition-colors shadow-xs"
+              >
+                Ya, Hapus
+              </button>
+            </div>
           </div>
         </div>
       )}

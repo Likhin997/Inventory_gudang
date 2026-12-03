@@ -385,11 +385,14 @@ export class InventoryService {
   }
 
   public deleteItem(id: string): void {
+    if (this.currentUser?.role !== 'SUPERADMIN') {
+      throw new Error('Hanya Superadmin yang dapat menghapus data stok/barang.');
+    }
     this.deletedIds.push(id);
     const item = this.getItemById(id);
     if (!item) return;
     this.items = this.items.filter(i => i.id !== id);
-    this.logAudit('ITEM_DELETE', 'ITEM', id, `Menghapus master barang: ${item.name}`);
+    this.logAudit('ITEM_DELETE', 'ITEM', id, `Superadmin menghapus master barang/stok: ${item.name}`);
     this.persistAll();
   }
 
@@ -2482,6 +2485,54 @@ export class InventoryService {
       'MATERIAL',
       mat.id,
       `Superadmin menghapus tracking material tim untuk ${mat.itemName} sejumlah ${mat.quantity} ${mat.unit}`
+    );
+    this.persistAll();
+  }
+
+  public deleteCableUsage(id: string): void {
+    if (this.currentUser?.role !== 'SUPERADMIN') {
+      throw new Error('Hanya Superadmin yang dapat menghapus log pemakaian kabel.');
+    }
+    const idx = this.cableUsages.findIndex(u => u.id === id);
+    if (idx === -1) return;
+
+    const log = this.cableUsages[idx];
+    this.deletedIds.push(id);
+
+    const metersToRestore = Number(log.metersUsed) || 0;
+    if (metersToRestore > 0) {
+      const item = this.items.find(i => i.id === log.itemId);
+      if (item) {
+        item.currentStock = Number(((Number(item.currentStock) || 0) + metersToRestore).toFixed(2));
+        item.updatedAt = new Date().toISOString();
+      }
+    }
+
+    this.cableUsages.splice(idx, 1);
+    this.logAudit(
+      'CABLE_USAGE_DELETE',
+      'CABLE',
+      id,
+      `Superadmin menghapus log pemakaian kabel ${log.itemName} (${metersToRestore} m) - ${log.techName}`
+    );
+    this.persistAll();
+  }
+
+  public deleteStockOpname(id: string): void {
+    if (this.currentUser?.role !== 'SUPERADMIN') {
+      throw new Error('Hanya Superadmin yang dapat menghapus riwayat Stock Opname.');
+    }
+    const idx = this.opnames.findIndex(o => o.id === id);
+    if (idx === -1) return;
+
+    const opname = this.opnames[idx];
+    this.deletedIds.push(id);
+    this.opnames.splice(idx, 1);
+    this.logAudit(
+      'STOCK_OPNAME_DELETE',
+      'OPNAME',
+      id,
+      `Superadmin menghapus riwayat Stock Opname ${opname.opnameNumber}`
     );
     this.persistAll();
   }

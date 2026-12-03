@@ -8,7 +8,8 @@ import {
   FileText,
   Clock,
   User,
-  Sliders
+  Sliders,
+  Trash2
 } from 'lucide-react';
 import { InventoryService } from '../../services/storageService';
 import { StockOpname, StockOpnameItem } from '../../types/inventory';
@@ -23,6 +24,10 @@ export const StockOpnameView: React.FC = () => {
 
   // Working Opname Items state
   const [opnameItems, setOpnameItems] = useState<StockOpnameItem[]>([]);
+  const [pendingSaveMode, setPendingSaveMode] = useState<'NOTE_ONLY' | 'AUTO_ADJUST' | null>(null);
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [saveFeedback, setSaveFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [deleteTargetOpname, setDeleteTargetOpname] = useState<StockOpname | null>(null);
 
   const handleStartNewOpname = () => {
     const list = service.items
@@ -41,33 +46,80 @@ export const StockOpnameView: React.FC = () => {
       }));
 
     setOpnameItems(list);
+    setPendingSaveMode(null);
+    setValidationErrors([]);
+    setSaveFeedback(null);
     setShowNewOpnameModal(true);
   };
 
   const handlePhysicalStockChange = (idx: number, newPhysical: number) => {
     const next = [...opnameItems];
-    const diff = newPhysical - next[idx].systemStock;
-    next[idx].physicalStock = newPhysical;
+    const safePhysical = Number.isFinite(newPhysical) ? newPhysical : 0;
+    const diff = safePhysical - next[idx].systemStock;
+    next[idx].physicalStock = safePhysical;
     next[idx].difference = diff;
     setOpnameItems(next);
   };
 
-  const handleSaveOpname = (autoApplyAdjustments: boolean) => {
+  const handleRequestSaveValidation = (autoApplyAdjustments: boolean) => {
     if (autoApplyAdjustments && !isSuperAdmin) {
-      alert('Akses ditolak: hanya Super Admin yang dapat menyimpan dan menyesuaikan stok sistem otomatis.');
+      setSaveFeedback({
+        type: 'error',
+        message: 'Akses ditolak: hanya Super Admin yang dapat menyimpan dan menyesuaikan stok sistem otomatis.'
+      });
       return;
     }
+
+    const errors: string[] = [];
+    if (!opnameNotes.trim()) {
+      errors.push('Catatan Sesi Opname wajib diisi.');
+    }
+    if (opnameItems.length === 0) {
+      errors.push('Tidak ada daftar barang untuk disimpan.');
+    }
+    const invalidNegative = opnameItems.filter(item => item.physicalStock < 0 || !Number.isFinite(item.physicalStock));
+    if (invalidNegative.length > 0) {
+      errors.push(`Terdapat ${invalidNegative.length} barang dengan nilai stok fisik negatif atau tidak valid.`);
+    }
+
+    setValidationErrors(errors);
+    setPendingSaveMode(autoApplyAdjustments ? 'AUTO_ADJUST' : 'NOTE_ONLY');
+  };
+
+  const handleConfirmSaveOpname = () => {
+    if (!pendingSaveMode || validationErrors.length > 0) return;
+
+    const autoApplyAdjustments = pendingSaveMode === 'AUTO_ADJUST';
+    if (autoApplyAdjustments && !isSuperAdmin) {
+      setSaveFeedback({
+        type: 'error',
+        message: 'Akses ditolak: hanya Super Admin yang dapat menyimpan dan menyesuaikan stok sistem otomatis.'
+      });
+      setPendingSaveMode(null);
+      return;
+    }
+
     try {
-      const opname = service.createStockOpname({
-        notes: opnameNotes,
+      service.createStockOpname({
+        notes: opnameNotes.trim(),
         items: opnameItems,
         autoAdjust: isSuperAdmin ? autoApplyAdjustments : false
       });
 
-      alert(`✅ Stock Opname berhasil disimpan! ${autoApplyAdjustments ? 'Stok sistem telah disesuaikan otomatis.' : ''}`);
+      setSaveFeedback({
+        type: 'success',
+        message: autoApplyAdjustments
+          ? 'Stock Opname berhasil disimpan dan stok sistem telah disesuaikan otomatis.'
+          : 'Stock Opname berhasil disimpan sebagai catatan audit (stok sistem tidak berubah).'
+      });
+      setPendingSaveMode(null);
       setShowNewOpnameModal(false);
     } catch (err: any) {
-      alert(err.message);
+      setSaveFeedback({
+        type: 'error',
+        message: err?.message || 'Gagal menyimpan Stock Opname.'
+      });
+      setPendingSaveMode(null);
     }
   };
 
@@ -110,6 +162,32 @@ export const StockOpnameView: React.FC = () => {
         </button>
       </div>
 
+      {saveFeedback && (
+        <div
+          className={`flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-xs ${
+            saveFeedback.type === 'success'
+              ? 'border-green-200 bg-green-50 text-green-800'
+              : 'border-red-200 bg-red-50 text-red-800'
+          }`}
+        >
+          <div className="flex items-center gap-2 font-medium">
+            {saveFeedback.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+            )}
+            <span>{saveFeedback.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSaveFeedback(null)}
+            className="text-current opacity-70 hover:opacity-100"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* History of Past Stock Opnames */}
       <div className="space-y-3">
         <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Riwayat Sesi Stock Opname</h3>
@@ -140,6 +218,16 @@ export const StockOpnameView: React.FC = () => {
                   <FileSpreadsheet className="h-3.5 w-3.5" />
                   <span>Download Excel</span>
                 </button>
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTargetOpname(opname)}
+                    className="p-1.5 rounded bg-slate-100 text-slate-400 hover:text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 transition-colors"
+                    title="Hapus Riwayat Stock Opname (Superadmin)"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -281,7 +369,7 @@ export const StockOpnameView: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => handleSaveOpname(false)}
+                  onClick={() => handleRequestSaveValidation(false)}
                   className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
                     isSuperAdmin
                       ? 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
@@ -293,7 +381,7 @@ export const StockOpnameView: React.FC = () => {
                 {isSuperAdmin && (
                   <button
                     type="button"
-                    onClick={() => handleSaveOpname(true)}
+                    onClick={() => handleRequestSaveValidation(true)}
                     className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
                   >
                     <Sliders className="h-3.5 w-3.5" />
@@ -301,6 +389,258 @@ export const StockOpnameView: React.FC = () => {
                   </button>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SAVE VALIDATION MODAL */}
+      {showNewOpnameModal && pendingSaveMode && (() => {
+        const discrepantItems = opnameItems.filter(item => item.difference !== 0);
+        const matchedCount = opnameItems.length - discrepantItems.length;
+        const missingReasonItems = discrepantItems.filter(item => !item.notes.trim());
+        const isAutoAdjust = pendingSaveMode === 'AUTO_ADJUST';
+
+        return (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+            <div className="w-full max-w-xl rounded-lg border border-slate-200 bg-white p-5 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                <div className="flex items-start gap-2.5">
+                  <div
+                    className={`p-2 rounded-lg border ${
+                      validationErrors.length > 0
+                        ? 'bg-red-50 border-red-200 text-red-600'
+                        : isAutoAdjust
+                        ? 'bg-amber-50 border-amber-200 text-amber-600'
+                        : 'bg-blue-50 border-blue-200 text-blue-600'
+                    }`}
+                  >
+                    {validationErrors.length > 0 || isAutoAdjust ? (
+                      <AlertTriangle className="h-5 w-5" />
+                    ) : (
+                      <CheckCircle2 className="h-5 w-5" />
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Validasi Simpan Stock Opname
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {isAutoAdjust
+                        ? 'Mode: Simpan & Sesuaikan Stok Sistem Otomatis'
+                        : 'Mode: Simpan Catatan Saja (Stok Sistem Tidak Berubah)'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPendingSaveMode(null)}
+                  className="text-slate-400 hover:text-slate-600 text-sm"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Validation Summary */}
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="rounded border border-slate-200 bg-slate-50 p-2.5">
+                  <p className="text-[10px] font-semibold uppercase text-slate-500">Total Barang</p>
+                  <p className="text-base font-bold font-mono text-slate-900">{opnameItems.length}</p>
+                </div>
+                <div className="rounded border border-green-200 bg-green-50 p-2.5">
+                  <p className="text-[10px] font-semibold uppercase text-green-700">Cocok (0)</p>
+                  <p className="text-base font-bold font-mono text-green-800">{matchedCount}</p>
+                </div>
+                <div
+                  className={`rounded border p-2.5 ${
+                    discrepantItems.length > 0
+                      ? 'border-amber-200 bg-amber-50'
+                      : 'border-slate-200 bg-slate-50'
+                  }`}
+                >
+                  <p
+                    className={`text-[10px] font-semibold uppercase ${
+                      discrepantItems.length > 0 ? 'text-amber-700' : 'text-slate-500'
+                    }`}
+                  >
+                    Ada Selisih
+                  </p>
+                  <p
+                    className={`text-base font-bold font-mono ${
+                      discrepantItems.length > 0 ? 'text-amber-800' : 'text-slate-700'
+                    }`}
+                  >
+                    {discrepantItems.length}
+                  </p>
+                </div>
+              </div>
+
+              {/* Session Notes Preview */}
+              <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                <span className="text-slate-500">Catatan Sesi: </span>
+                <span className="font-semibold text-slate-900">
+                  {opnameNotes.trim() || '(Kosong)'}
+                </span>
+              </div>
+
+              {/* Hard Errors */}
+              {validationErrors.length > 0 && (
+                <div className="rounded border border-red-200 bg-red-50 p-3 space-y-1">
+                  <p className="text-xs font-bold text-red-800 flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4" />
+                    <span>Validasi Gagal — Perbaiki data berikut:</span>
+                  </p>
+                  <ul className="list-disc pl-5 text-xs text-red-700 space-y-0.5">
+                    {validationErrors.map((err, i) => (
+                      <li key={i}>{err}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Discrepancy Preview */}
+              {discrepantItems.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-slate-800">
+                      Rincian Barang Berselisih ({discrepantItems.length})
+                    </span>
+                    {missingReasonItems.length > 0 && (
+                      <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                        {missingReasonItems.length} item belum diisi alasan
+                      </span>
+                    )}
+                  </div>
+                  <div className="max-h-44 overflow-y-auto rounded border border-slate-200">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-[10px] font-semibold uppercase text-slate-600 border-b border-slate-200">
+                        <tr>
+                          <th className="py-1.5 px-2.5">Barang</th>
+                          <th className="py-1.5 px-2.5 text-right">Sistem</th>
+                          <th className="py-1.5 px-2.5 text-right">Fisik</th>
+                          <th className="py-1.5 px-2.5 text-right">Selisih</th>
+                          <th className="py-1.5 px-2.5">Alasan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 bg-white">
+                        {discrepantItems.map(item => (
+                          <tr key={item.itemId}>
+                            <td className="py-1.5 px-2.5 font-medium text-slate-900">
+                              <div>{item.itemName}</div>
+                              <div className="font-mono text-[10px] text-blue-600">{item.itemCode}</div>
+                            </td>
+                            <td className="py-1.5 px-2.5 text-right font-mono text-slate-600">
+                              {item.systemStock}
+                            </td>
+                            <td className="py-1.5 px-2.5 text-right font-mono font-bold text-slate-900">
+                              {item.physicalStock}
+                            </td>
+                            <td className="py-1.5 px-2.5 text-right font-mono font-bold">
+                              <span className={item.difference > 0 ? 'text-blue-700' : 'text-red-700'}>
+                                {item.difference > 0 ? `+${item.difference}` : item.difference}
+                              </span>
+                            </td>
+                            <td className="py-1.5 px-2.5">
+                              {item.notes.trim() ? (
+                                <span className="text-slate-700">{item.notes}</span>
+                              ) : (
+                                <span className="text-amber-600 italic">Belum diisi</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {isAutoAdjust && validationErrors.length === 0 && (
+                <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  <strong>Perhatian:</strong> Stok sistem akan langsung diperbarui mengikuti nilai{' '}
+                  <strong>Hasil Hitung Fisik</strong> untuk seluruh barang yang memiliki selisih.
+                </div>
+              )}
+
+              {/* Modal Actions */}
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setPendingSaveMode(null)}
+                  className="px-3 py-1.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+                >
+                  Kembali & Periksa
+                </button>
+                <button
+                  type="button"
+                  disabled={validationErrors.length > 0}
+                  onClick={handleConfirmSaveOpname}
+                  className={`px-4 py-1.5 rounded text-xs font-bold text-white shadow-xs transition-colors ${
+                    validationErrors.length > 0
+                      ? 'bg-slate-300 cursor-not-allowed'
+                      : isAutoAdjust
+                      ? 'bg-amber-600 hover:bg-amber-700'
+                      : 'bg-blue-600 hover:bg-blue-700'
+                  }`}
+                >
+                  {isAutoAdjust ? 'Ya, Simpan & Sesuaikan Stok' : 'Ya, Simpan Catatan'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+      {/* DELETE STOCK OPNAME CONFIRMATION (SUPERADMIN ONLY) */}
+      {isSuperAdmin && deleteTargetOpname && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2 text-red-700">
+                <Trash2 className="h-5 w-5" />
+                <h3 className="text-sm font-bold text-slate-900">Hapus Riwayat Stock Opname</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteTargetOpname(null)}
+                className="text-slate-400 hover:text-slate-600 text-sm"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-slate-700">
+              Yakin ingin menghapus catatan Stock Opname{' '}
+              <strong className="font-mono text-slate-900">{deleteTargetOpname.opnameNumber}</strong>?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setDeleteTargetOpname(null)}
+                className="px-3 py-1.5 rounded border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    service.deleteStockOpname(deleteTargetOpname.id);
+                    setSaveFeedback({
+                      type: 'success',
+                      message: `Riwayat Stock Opname ${deleteTargetOpname.opnameNumber} berhasil dihapus.`
+                    });
+                    setDeleteTargetOpname(null);
+                  } catch (err: any) {
+                    setSaveFeedback({
+                      type: 'error',
+                      message: err?.message || 'Gagal menghapus Stock Opname.'
+                    });
+                    setDeleteTargetOpname(null);
+                  }
+                }}
+                className="px-4 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-xs transition-colors"
+              >
+                Ya, Hapus
+              </button>
             </div>
           </div>
         </div>
