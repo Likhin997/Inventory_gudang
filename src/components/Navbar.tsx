@@ -134,9 +134,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-2 sm:gap-3 border-b border-slate-200 bg-white px-3 sm:px-6 shadow-xs">
+    <header className="sticky top-0 z-30 flex h-14 sm:h-16 w-full items-center justify-between gap-1.5 sm:gap-3 border-b border-slate-200 bg-white px-2.5 sm:px-6 shadow-xs">
       {/* Left: Mobile Toggle & Breadcrumb Navigation */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
         {onOpenSidebar && (
           <button
             onClick={onOpenSidebar}
@@ -147,19 +147,19 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         )}
 
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
           {activeTab !== 'dashboard' && (
             <button
               type="button"
               onClick={() => window.history.back()}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Kembali ke halaman sebelumnya"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
               <span className="hidden sm:inline">Kembali</span>
             </button>
           )}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={() => onNavigateTab('dashboard')}
               className="flex lg:hidden items-center hover:opacity-90 transition-opacity cursor-pointer border-0 bg-transparent p-0 shrink-0"
@@ -168,7 +168,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <img
                 src="/jetcyber-logo.svg"
                 alt="Jet Cyber Network - Reach Without Limits"
-                className="h-9 w-auto object-contain select-none"
+                className="h-7 sm:h-9 w-auto max-w-[105px] sm:max-w-none object-contain select-none"
               />
             </button>
             <div className="h-4 w-[1px] bg-slate-200 hidden sm:block lg:hidden shrink-0"></div>
@@ -201,11 +201,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       {/* Right: Actions, Notifications & User */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
         {/* Mobile Search Button */}
         <button
           onClick={onOpenSearch}
-          className="md:hidden p-2 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0"
+          className="md:hidden p-1.5 sm:p-2 rounded-md bg-slate-100 text-slate-600 hover:bg-slate-200 shrink-0"
           title="Cari"
         >
           <Search className="h-4 w-4" />
@@ -214,19 +214,19 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* QR / Barcode Scanner */}
         <button
           onClick={onOpenScanner}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium border border-slate-200 transition-colors whitespace-nowrap shrink-0"
+          className="flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium border border-slate-200 transition-colors whitespace-nowrap shrink-0"
           title="Scan Barcode / QR Modem"
         >
-          <QrCode className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+          <QrCode className="h-4 w-4 sm:h-3.5 sm:w-3.5 text-blue-600 shrink-0" />
           <span className="hidden xl:inline">Scan SN</span>
         </button>
 
-        {/* Inactivity Session Status Pill */}
+        {/* Inactivity Session Status Pill (desktop/tablet; on mobile accessible via User Menu) */}
         {remainingSessionSeconds !== undefined && (
           <button
             onClick={onExtendSession}
             title={`Sisa waktu sesi aktif tanpa aktivitas: ${formatRemaining(remainingSessionSeconds)}. Klik untuk mereset ke 30 menit.`}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               remainingSessionSeconds <= 120
                 ? 'bg-amber-100 text-amber-900 border-amber-300 animate-pulse font-bold'
                 : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
@@ -242,10 +242,11 @@ export const Navbar: React.FC<NavbarProps> = ({
         {onOpenStockIn && (currentUser.role === 'ADMIN' || currentUser.role === 'SUPERADMIN') && (
           <button
             onClick={onOpenStockIn}
-            className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-1.5 rounded-md text-xs font-medium hover:bg-blue-700 shadow-sm transition-colors whitespace-nowrap shrink-0"
+            title="Barang Masuk"
+            className="flex items-center gap-1.5 bg-blue-600 text-white p-1.5 sm:px-3 sm:py-1.5 rounded-md text-xs font-medium hover:bg-blue-700 shadow-sm transition-colors whitespace-nowrap shrink-0"
           >
-            <PlusCircle className="h-3.5 w-3.5 shrink-0" />
-            <span>Barang Masuk</span>
+            <PlusCircle className="h-4 w-4 sm:h-3.5 sm:w-3.5 shrink-0" />
+            <span className="hidden sm:inline">Barang Masuk</span>
           </button>
         )}
 
@@ -254,7 +255,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={onOpenErrorModal}
             title="Buka Log Error & Diagnostik Sistem"
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 rounded-md border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
               errorCount > 0
                 ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100 animate-pulse'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
@@ -277,7 +278,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               setShowNotifMenu(!showNotifMenu);
               setShowUserMenu(false);
             }}
-            className="relative p-2 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition-colors"
+            className="relative p-1.5 sm:p-2 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 transition-colors"
             title="Notifikasi"
           >
             <Bell className="h-4 w-4" />
@@ -290,7 +291,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Notif Dropdown */}
           {showNotifMenu && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-lg border border-slate-200 bg-white shadow-xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100 text-slate-800">
+            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 w-auto sm:w-96 rounded-lg border border-slate-200 bg-white shadow-xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100 text-slate-800">
               <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-800">Notifikasi</span>
@@ -372,7 +373,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* User Switch Menu Dropdown */}
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-72 rounded-lg border border-slate-200 bg-white shadow-xl py-2 z-50 text-slate-800">
+            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 w-auto sm:w-72 rounded-lg border border-slate-200 bg-white shadow-xl py-2 z-50 text-slate-800">
               <div className="px-4 py-2 border-b border-slate-100 bg-slate-50">
                 <p className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Simulasi Peran / User Switch</p>
                 <p className="text-[11px] text-slate-500">Pilih akun untuk menguji role:</p>

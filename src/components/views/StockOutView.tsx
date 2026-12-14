@@ -355,7 +355,7 @@ export const StockOutView: React.FC<StockOutViewProps> = ({
                 </select>
               </div>
               
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-slate-700 font-medium mb-1">Nama Project / Area</label>
                   <select
@@ -672,7 +672,7 @@ export const StockOutView: React.FC<StockOutViewProps> = ({
         </div>
 
         <div className="lg:col-span-1">
-          <div className="bg-slate-50 rounded-xl border border-slate-200 sticky top-4 shadow-sm flex flex-col h-[calc(100vh-2rem)] max-h-[800px]">
+          <div className="bg-slate-50 rounded-xl border border-slate-200 lg:sticky lg:top-4 shadow-sm flex flex-col lg:h-[calc(100vh-2rem)] lg:max-h-[800px]">
             <div className="p-4 border-b border-slate-200 bg-white rounded-t-xl flex justify-between items-center">
               <h3 className="font-bold text-slate-800 flex items-center gap-2">
                 Keranjang

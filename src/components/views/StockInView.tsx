@@ -557,8 +557,19 @@ export const StockInView: React.FC<StockInViewProps> = ({ preselectedItem, onSuc
               </div>
 
               {serialNumbers.map((row, idx) => (
-                <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded border border-slate-100">
-                  <span className="text-[11px] font-mono text-slate-400 w-6 text-center">#{idx + 1}</span>
+                <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-2 bg-slate-50 p-2 rounded border border-slate-100">
+                  <div className="flex items-center justify-between sm:justify-start gap-2">
+                    <span className="text-[11px] font-mono text-slate-400 w-6 text-center">#{idx + 1}</span>
+                    {serialNumbers.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setSerialNumbers(serialNumbers.filter((_, i) => i !== idx))}
+                        className="p-1 text-slate-400 hover:text-red-600 sm:hidden"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="text"
                     required
@@ -569,7 +580,7 @@ export const StockInView: React.FC<StockInViewProps> = ({ preselectedItem, onSuc
                       next[idx].sn = e.target.value.toUpperCase();
                       setSerialNumbers(next);
                     }}
-                    className="flex-1 px-2.5 py-1 rounded bg-white border border-slate-200 text-xs font-mono text-blue-700 font-bold focus:outline-none focus:border-blue-500"
+                    className="w-full sm:flex-1 px-2.5 py-1.5 sm:py-1 rounded bg-white border border-slate-200 text-xs font-mono text-blue-700 font-bold focus:outline-none focus:border-blue-500"
                   />
                   <input
                     type="text"
@@ -580,13 +591,13 @@ export const StockInView: React.FC<StockInViewProps> = ({ preselectedItem, onSuc
                       next[idx].mac = e.target.value.toUpperCase();
                       setSerialNumbers(next);
                     }}
-                    className="w-48 px-2.5 py-1 rounded bg-white border border-slate-200 text-xs font-mono text-slate-800 focus:outline-none focus:border-blue-500"
+                    className="w-full sm:w-48 px-2.5 py-1.5 sm:py-1 rounded bg-white border border-slate-200 text-xs font-mono text-slate-800 focus:outline-none focus:border-blue-500"
                   />
                   {serialNumbers.length > 1 && (
                     <button
                       type="button"
                       onClick={() => setSerialNumbers(serialNumbers.filter((_, i) => i !== idx))}
-                      className="p-1 text-slate-400 hover:text-red-600"
+                      className="hidden sm:inline-flex p-1 text-slate-400 hover:text-red-600"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -598,14 +609,14 @@ export const StockInView: React.FC<StockInViewProps> = ({ preselectedItem, onSuc
         )}
 
         {/* Submit Bar */}
-        <div className="flex items-center justify-between p-3.5 rounded-lg bg-white border border-slate-200 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-lg bg-white border border-slate-200 shadow-xs">
           <div className="text-xs text-slate-500">
             Transaksi ini akan memotong saldo supplier dan menambah aset aktif perusahaan secara terpusat.
           </div>
 
           <button
             type="submit"
-            className="flex items-center gap-1.5 px-4 py-2 rounded bg-green-600 hover:bg-green-700 text-white font-bold text-xs shadow-xs transition-colors"
+            className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 rounded bg-green-600 hover:bg-green-700 text-white font-bold text-xs shadow-xs transition-colors shrink-0"
           >
             <CheckCircle2 className="h-4 w-4" />
             <span>Simpan & Verifikasi Stok Masuk</span>

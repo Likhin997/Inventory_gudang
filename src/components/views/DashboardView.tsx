@@ -170,20 +170,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <h2 className="font-bold text-slate-800 text-sm">Real-time Inventory Tracking (Modem & ONT)</h2>
               <p className="text-[11px] text-slate-500">Daftar Serial Number aktif dan alokasi tim teknisi</p>
             </div>
-            <div className="flex items-center space-x-2">
-              <div className="relative">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+              <div className="relative w-full sm:w-auto">
                 <input
                   type="text"
                   value={snSearch}
                   onChange={e => setSnSearch(e.target.value)}
                   placeholder="Search SN / MAC / Model..."
-                  className="text-xs border border-slate-200 px-3 py-1.5 rounded w-48 outline-none focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 placeholder-slate-400"
+                  className="text-xs border border-slate-200 px-3 py-1.5 rounded w-full sm:w-48 outline-none focus:ring-1 focus:ring-blue-500 bg-white text-slate-800 placeholder-slate-400"
                 />
               </div>
               <select
                 value={filterModel}
                 onChange={e => setFilterModel(e.target.value)}
-                className="text-xs bg-slate-100 px-2.5 py-1.5 rounded border border-slate-200 font-medium text-slate-700 outline-none"
+                className="text-xs bg-slate-100 px-2.5 py-1.5 rounded border border-slate-200 font-medium text-slate-700 outline-none w-full sm:w-auto"
               >
                 <option value="ALL">Semua Model</option>
                 {modemItemOptions.map(m => (
@@ -284,14 +284,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </table>
           </div>
 
-          <div className="p-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center text-[11px] text-slate-500 font-medium">
+          <div className="p-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 text-[11px] text-slate-500 font-medium">
             <div>
               Showing {Math.min(filteredModemSNs.length, 6)} of {modemSNs.length} SN recorded
             </div>
             <div className="flex space-x-1">
               <button
                 onClick={() => onNavigateTab('modems')}
-                className="px-2.5 py-1 border border-slate-300 rounded bg-white hover:bg-slate-100 text-slate-700"
+                className="w-full sm:w-auto px-2.5 py-1 border border-slate-300 rounded bg-white hover:bg-slate-100 text-slate-700"
               >
                 Lihat Semua ({modemSNs.length}) →
               </button>
@@ -427,9 +427,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Recent Activity / Stock Movement Stream */}
       <div className="bg-white border border-slate-200 rounded-lg shadow-xs p-4">
-        <div className="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-slate-100 pb-2">
           <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4 text-blue-600" />
+            <Activity className="h-4 w-4 text-blue-600 shrink-0" />
             <h3 className="text-sm font-bold text-slate-900">Aktivitas Transaksi Gudang Terakhir</h3>
           </div>
           <button

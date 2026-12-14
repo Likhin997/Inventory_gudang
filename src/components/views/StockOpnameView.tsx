@@ -299,8 +299,8 @@ export const StockOpnameView: React.FC = () => {
               </div>
 
               {/* Items Entry Table */}
-              <div className="rounded border border-slate-200 overflow-hidden">
-                <table className="w-full text-left text-xs">
+              <div className="rounded border border-slate-200 overflow-x-auto">
+                <table className="w-full text-left text-xs min-w-[600px]">
                   <thead className="bg-slate-50 text-slate-600 uppercase font-semibold text-[10px] border-b border-slate-200">
                     <tr>
                       <th className="py-2 px-3">SKU & Nama Barang</th>
@@ -366,14 +366,14 @@ export const StockOpnameView: React.FC = () => {
                   : 'Mode Catatan: Hanya Super Admin yang dapat menyesuaikan stok sistem secara otomatis.'}
               </span>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => handleRequestSaveValidation(false)}
                   className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors ${
                     isSuperAdmin
                       ? 'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                      : 'bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs px-4'
+                      : 'bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-xs px-4 w-full sm:w-auto'
                   }`}
                 >
                   Simpan Catatan Saja
@@ -382,9 +382,9 @@ export const StockOpnameView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleRequestSaveValidation(true)}
-                    className="flex items-center gap-1.5 px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
+                    className="flex items-center justify-center gap-1.5 px-4 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-colors"
                   >
-                    <Sliders className="h-3.5 w-3.5" />
+                    <Sliders className="h-3.5 w-3.5 shrink-0" />
                     <span>Simpan & Sesuaikan Stok Sistem Otomatis</span>
                   </button>
                 )}

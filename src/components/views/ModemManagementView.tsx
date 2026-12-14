@@ -825,11 +825,11 @@ export const ModemManagementView: React.FC<ModemManagementViewProps> = ({
 
           {/* Bulk Actions Container */}
           {selectedForReturn.length > 0 && !disableBulkReturn && (
-            <div className="flex items-center justify-between p-3 bg-blue-50 border border-blue-200 rounded-lg shadow-xs animate-in fade-in slide-in-from-top-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 bg-blue-50 border border-blue-200 rounded-lg shadow-xs animate-in fade-in slide-in-from-top-4">
               <span className="text-sm font-semibold text-blue-800">
                 {selectedForReturn.length} Modem Terpilih
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => setSelectedForReturn([])}
                   className="px-3 py-1.5 rounded bg-white border border-blue-200 text-blue-700 hover:bg-blue-100 text-xs font-semibold"

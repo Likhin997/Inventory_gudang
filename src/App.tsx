@@ -359,7 +359,7 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F1F5F9] font-sans text-slate-900">
+    <div className="flex min-h-screen w-full overflow-x-hidden bg-[#F1F5F9] font-sans text-slate-900">
       {/* High Density Left Sidebar */}
       <Sidebar
         activeTab={activeTab}
@@ -369,7 +369,7 @@ export default function App() {
       />
 
       {/* Main Content Column */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 w-full">
         {/* Top Header Navbar */}
         <Navbar
           activeTab={activeTab}
@@ -390,9 +390,9 @@ export default function App() {
 
         {/* Inactivity Warning Banner (Active when <= 2 minutes remain) */}
         {remainingSessionSeconds <= 120 && remainingSessionSeconds > 0 && (
-          <div className="bg-amber-500 text-white px-4 py-2.5 text-xs font-medium flex items-center justify-between shadow-xs sticky top-16 z-20 transition-all">
-            <div className="flex items-center gap-2">
-              <Clock className="h-4 w-4 shrink-0 animate-pulse text-white" />
+          <div className="bg-amber-500 text-white px-3 sm:px-4 py-2.5 text-xs font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs sticky top-14 sm:top-16 z-20 transition-all">
+            <div className="flex items-start sm:items-center gap-2">
+              <Clock className="h-4 w-4 shrink-0 animate-pulse text-white mt-0.5 sm:mt-0" />
               <span>
                 <strong>Peringatan Inaktivitas:</strong> Sesi Anda akan otomatis keluar dalam{' '}
                 <span className="font-mono font-bold underline bg-amber-600 px-1.5 py-0.5 rounded">
@@ -403,7 +403,7 @@ export default function App() {
             </div>
             <button
               onClick={handleExtendSession}
-              className="ml-3 px-3.5 py-1 bg-white text-amber-900 rounded font-bold hover:bg-amber-50 shadow-2xs transition-colors cursor-pointer shrink-0"
+              className="sm:ml-3 px-3.5 py-1.5 sm:py-1 bg-white text-amber-900 rounded font-bold hover:bg-amber-50 shadow-2xs transition-colors cursor-pointer shrink-0 self-end sm:self-auto"
             >
               🔄 Perpanjang Sesi
             </button>
@@ -411,7 +411,7 @@ export default function App() {
         )}
 
         {/* Main Workspace Body */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full min-w-0 mx-auto space-y-4 sm:space-y-6">
           <Suspense fallback={
             <div className="flex flex-col items-center justify-center py-20 text-slate-400 space-y-3">
               <div className="w-8 h-8 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
