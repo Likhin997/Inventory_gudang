@@ -13,11 +13,13 @@ import {
   Radio,
   Cable,
   Trash2,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Search,
+  RotateCcw
 } from 'lucide-react';
 import { InventoryService } from '../../services/storageService';
 import { exportToExcel, exportToCSV, exportPDFTable } from '../../utils/exportUtils';
-import { formatDateTimeWIB } from '../../utils/dateUtils';
+import { formatDateTimeWIB, getDateInAsiaJakarta, getTodayInAsiaJakarta } from '../../utils/dateUtils';
 
 interface ReportsViewProps {
   initialReportType?: 'monthly' | 'team-usage' | 'movement';
@@ -30,6 +32,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [reportType, setReportType] = useState<'monthly' | 'team-usage' | 'movement' | 'transaction-log'>(initialReportType);
   const [startDate, setStartDate] = useState(() => { const d = new Date(); d.setDate(1); return d.toISOString().split('T')[0]; });
   const [endDate, setEndDate] = useState(() => new Date().toISOString().split('T')[0]);
+
+  // Audit Filters for Log Transaksi Barang
+  const [trxItemFilter, setTrxItemFilter] = useState<string>('ALL');
+  const [trxStatusFilter, setTrxStatusFilter] = useState<string>('ALL');
+  const [trxStartDate, setTrxStartDate] = useState<string>('');
+  const [trxEndDate, setTrxEndDate] = useState<string>('');
+  const [trxSearch, setTrxSearch] = useState<string>('');
 
   // Compute Monthly Stock Summary
   const transactionsInRange = service.transactions.filter(t => {
@@ -253,6 +262,98 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     }
   };
 
+  // Options & Filtered Transactions for Audit (Log Transaksi Barang)
+  const trxItemOptions = React.useMemo(() => {
+    const map = new Map<string, string>();
+    (service.items || []).forEach(item => {
+      if (item.id && item.name) map.set(item.id, item.name);
+    });
+    (service.transactions || []).forEach(trx => {
+      if (trx.itemId && trx.itemName && !map.has(trx.itemId)) {
+        map.set(trx.itemId, trx.itemName);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [service.items, service.transactions]);
+
+  const filteredTransactionLogs = React.useMemo(() => {
+    const q = trxSearch.trim().toLowerCase();
+    return [...(service.transactions || [])]
+      .filter(trx => {
+        if (trxItemFilter !== 'ALL' && trx.itemId !== trxItemFilter && trx.itemName !== trxItemFilter) {
+          return false;
+        }
+        if (trxStatusFilter !== 'ALL') {
+          if (trxStatusFilter === 'CANCELLED') {
+            if (trx.status !== 'CANCELLED') return false;
+          } else if (trx.type !== trxStatusFilter) {
+            return false;
+          }
+        }
+        const trxDate = getDateInAsiaJakarta(trx.date) || (trx.date || '').slice(0, 10);
+        if (trxStartDate && trxDate < trxStartDate) return false;
+        if (trxEndDate && trxDate > trxEndDate) return false;
+
+        if (q) {
+          const hay = [
+            trx.transactionNumber,
+            trx.itemName,
+            trx.categoryType,
+            trx.type,
+            trx.notes,
+            trx.purpose,
+            trx.performedBy,
+            trx.teamName,
+            trx.techName,
+            trx.customerName,
+            trx.supplierName,
+            trx.project
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  }, [service.transactions, trxItemFilter, trxStatusFilter, trxStartDate, trxEndDate, trxSearch]);
+
+  const trxAuditSummary = React.useMemo(() => {
+    let totalIn = 0;
+    let totalOut = 0;
+    let totalReturn = 0;
+    filteredTransactionLogs.forEach(t => {
+      const qty = Number(t.quantity) || 0;
+      if (t.type === 'STOCK_IN') totalIn += qty;
+      else if (t.type === 'STOCK_OUT') totalOut += qty;
+      else if (t.type === 'RETURN') totalReturn += qty;
+    });
+    return { totalIn, totalOut, totalReturn };
+  }, [filteredTransactionLogs]);
+
+  const handleExportTrxLogExcel = () => {
+    const data = filteredTransactionLogs.map((trx, idx) => ({
+      No: idx + 1,
+      'Tanggal (WIB)': formatDateTimeWIB(trx.date),
+      'No. Transaksi': trx.transactionNumber,
+      Status: trx.type,
+      'Nama Barang': trx.itemName,
+      Kategori: trx.categoryType,
+      Qty: trx.quantity,
+      Satuan: trx.unit,
+      'Team / Teknisi': trx.teamName || trx.techName || '-',
+      Pelanggan: trx.customerName || '-',
+      Pelaksana: trx.performedBy,
+      Catatan: trx.notes || '-'
+    }));
+    exportToExcel(`Audit_Log_Transaksi_${new Date().toISOString().slice(0, 10)}`, [
+      { sheetName: 'Log Transaksi', data }
+    ]);
+  };
+
   const handleExportMonthlyPDF = () => {
     const headers = ['Kode', 'Nama Barang', 'Sat', 'Awal', 'Masuk', 'Keluar', 'Adj', 'Akhir', 'Nilai Aset (Rp)'];
     const rows = monthlySummary.map(m => [
@@ -316,7 +417,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-slate-200 pb-1">
+      <div className="flex items-center gap-1 border-b border-slate-200 pb-1 overflow-x-auto">
         <button
           onClick={() => setReportType('monthly')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-bold transition-colors ${
@@ -573,48 +674,265 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       {/* TAB TRANSACTION LOG */}
       {reportType === 'transaction-log' && (
         <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-xs space-y-3">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Log Transaksi Barang (Keluar, Masuk, Kembali)</h3>
-            <span className="text-xs text-slate-500">{service.transactions.length} Total Transaksi</span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Log Transaksi Barang (Keluar, Masuk, Kembali)
+              </h3>
+              <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                {filteredTransactionLogs.length} / {service.transactions.length} Transaksi
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleExportTrxLogExcel}
+              className="flex items-center gap-1 px-2.5 py-1 rounded bg-green-50 text-green-700 hover:bg-green-100 border border-green-200 text-xs font-semibold self-start sm:self-auto"
+              title="Export hasil filter Log Transaksi ke Excel"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>Export Filter Excel</span>
+            </button>
           </div>
 
-          <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto pr-2">
-            {service.transactions.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()).map(trx => (
-              <div key={trx.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className={`font-bold px-2 py-0.5 rounded ${trx.type === 'STOCK_IN' || trx.type === 'RETURN' ? 'bg-green-50 text-green-700' : trx.type === 'STOCK_OUT' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'}`}>
-                      {trx.type}
-                    </span>
-                    <span className="font-mono text-slate-500">{trx.transactionNumber}</span>
-                  </div>
-                  <p className="text-slate-800 font-medium">{trx.itemName} <span className="text-slate-500 font-normal">({trx.categoryType})</span></p>
-                  <p className="text-slate-600 mt-0.5">{trx.notes || '-'}</p>
-                </div>
-                
-                <div className="text-left sm:text-right flex flex-col sm:items-end bg-slate-50 sm:bg-transparent p-2 sm:p-0 rounded border border-slate-100 sm:border-transparent mt-2 sm:mt-0">
-                  <div className="flex items-center gap-2 sm:justify-end mb-1">
-                    <span className={`font-mono text-base font-bold ${trx.type === 'STOCK_IN' || trx.type === 'RETURN' || (trx.type === 'ADJUSTMENT' && trx.stockAfter > trx.stockBefore) ? 'text-green-600' : 'text-red-600'}`}>
-                      {trx.type === 'STOCK_IN' || trx.type === 'RETURN' || (trx.type === 'ADJUSTMENT' && trx.stockAfter > trx.stockBefore) ? '+' : '-'}{trx.quantity}
-                    </span>
-                    <span className="text-slate-500">{trx.unit}</span>
-                  </div>
-                  <span className="text-[11px] text-slate-600">Oleh: <span className="font-semibold">{trx.performedBy}</span></span>
-                  {trx.teamName && (
-                    <span className="text-[11px] text-slate-600">Team: <span className="font-semibold text-purple-700">{trx.teamName}</span></span>
-                  )}
-                  {trx.customerName && (
-                    <span className="text-[11px] text-slate-600">Pelanggan: <span className="font-semibold text-amber-700">{trx.customerName}</span></span>
-                  )}
-                  {trx.techName && !trx.teamName && (
-                     <span className="text-[11px] text-slate-600">Teknisi: <span className="font-semibold text-blue-700">{trx.techName}</span></span>
-                  )}
-                  <span className="text-[10px] text-slate-500 font-mono mt-0.5">
-                    {formatDateTimeWIB(trx.date)}
-                  </span>
+          {/* Audit Filter Bar */}
+          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200/80 space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+              {/* Filter Barang */}
+              <div className="lg:col-span-3">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center gap-1">
+                  <Boxes className="h-3.5 w-3.5 text-blue-600" />
+                  <span>Filter Barang</span>
+                </label>
+                <select
+                  value={trxItemFilter}
+                  onChange={e => setTrxItemFilter(e.target.value)}
+                  className="w-full text-xs bg-white border border-slate-300 rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium text-slate-800"
+                >
+                  <option value="ALL">Semua Barang ({trxItemOptions.length})</option>
+                  {trxItemOptions.map(item => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Filter Status / Tipe */}
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center gap-1">
+                  <Filter className="h-3.5 w-3.5 text-blue-600" />
+                  <span>Status Transaksi</span>
+                </label>
+                <select
+                  value={trxStatusFilter}
+                  onChange={e => setTrxStatusFilter(e.target.value)}
+                  className="w-full text-xs bg-white border border-slate-300 rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium text-slate-800"
+                >
+                  <option value="ALL">Semua Status</option>
+                  <option value="STOCK_IN">STOCK_IN (Masuk)</option>
+                  <option value="STOCK_OUT">STOCK_OUT (Keluar)</option>
+                  <option value="RETURN">RETURN (Kembali)</option>
+                  <option value="ADJUSTMENT">ADJUSTMENT (Opname/Adj)</option>
+                  <option value="CANCELLED">CANCELLED (Dibatalkan)</option>
+                </select>
+              </div>
+
+              {/* Filter Rentang Tanggal */}
+              <div className="lg:col-span-4">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center gap-1">
+                  <Calendar className="h-3.5 w-3.5 text-blue-600" />
+                  <span>Filter Tanggal</span>
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={trxStartDate}
+                    onChange={e => setTrxStartDate(e.target.value)}
+                    className="w-full text-xs bg-white border border-slate-300 rounded-md px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-700"
+                    title="Dari Tanggal"
+                  />
+                  <span className="text-xs text-slate-400 font-medium">s/d</span>
+                  <input
+                    type="date"
+                    value={trxEndDate}
+                    onChange={e => setTrxEndDate(e.target.value)}
+                    className="w-full text-xs bg-white border border-slate-300 rounded-md px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono text-slate-700"
+                    title="Sampai Tanggal"
+                  />
                 </div>
               </div>
-            ))}
+
+              {/* Pencarian & Reset */}
+              <div className="lg:col-span-3 flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={trxSearch}
+                    onChange={e => setTrxSearch(e.target.value)}
+                    placeholder="Cari no trx, tim, catatan..."
+                    className="w-full text-xs bg-white border border-slate-300 rounded-md pl-8 pr-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                {(trxItemFilter !== 'ALL' || trxStatusFilter !== 'ALL' || trxStartDate || trxEndDate || trxSearch) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTrxItemFilter('ALL');
+                      setTrxStatusFilter('ALL');
+                      setTrxStartDate('');
+                      setTrxEndDate('');
+                      setTrxSearch('');
+                    }}
+                    className="px-2 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1 shrink-0"
+                    title="Reset semua filter audit"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Quick Date Presets & Audit Totals */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-200/70 text-[11px]">
+              <div className="flex items-center gap-1.5 flex-wrap text-slate-500">
+                <span className="font-semibold text-slate-600">Tanggal Cepat:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrxStartDate('');
+                    setTrxEndDate('');
+                  }}
+                  className={`px-2 py-0.5 rounded border transition-colors ${
+                    !trxStartDate && !trxEndDate
+                      ? 'bg-blue-600 text-white border-blue-600 font-semibold'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const today = getTodayInAsiaJakarta();
+                    setTrxStartDate(today);
+                    setTrxEndDate(today);
+                  }}
+                  className={`px-2 py-0.5 rounded border transition-colors ${
+                    trxStartDate === getTodayInAsiaJakarta() && trxEndDate === getTodayInAsiaJakarta()
+                      ? 'bg-blue-600 text-white border-blue-600 font-semibold'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  Hari Ini
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const todayStr = getTodayInAsiaJakarta();
+                    const [y, m, d] = todayStr.split('-').map(Number);
+                    const base = new Date(Date.UTC(y, m - 1, d));
+                    const dayOfWeek = base.getUTCDay();
+                    const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+                    const monday = new Date(base);
+                    monday.setUTCDate(base.getUTCDate() + diffToMonday);
+                    const sunday = new Date(monday);
+                    sunday.setUTCDate(monday.getUTCDate() + 6);
+                    setTrxStartDate(monday.toISOString().slice(0, 10));
+                    setTrxEndDate(sunday.toISOString().slice(0, 10));
+                  }}
+                  className="px-2 py-0.5 rounded border bg-white text-slate-600 border-slate-200 hover:bg-slate-100 transition-colors"
+                >
+                  Minggu Ini
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const todayStr = getTodayInAsiaJakarta();
+                    const [y, m] = todayStr.split('-').map(Number);
+                    const firstDay = `${y}-${String(m).padStart(2, '0')}-01`;
+                    const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+                    setTrxStartDate(firstDay);
+                    setTrxEndDate(lastDay);
+                  }}
+                  className="px-2 py-0.5 rounded border bg-white text-slate-600 border-slate-200 hover:bg-slate-100 transition-colors"
+                >
+                  Bulan Ini
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap font-mono">
+                <span className="px-2 py-0.5 rounded bg-green-50 text-green-700 border border-green-200 font-bold">
+                  Masuk: +{trxAuditSummary.totalIn.toLocaleString('id-ID')}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold">
+                  Keluar: -{trxAuditSummary.totalOut.toLocaleString('id-ID')}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
+                  Kembali: +{trxAuditSummary.totalReturn.toLocaleString('id-ID')}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto pr-1 sm:pr-2">
+            {filteredTransactionLogs.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-400">
+                Tidak ada transaksi yang cocok dengan filter audit yang dipilih.
+              </div>
+            ) : (
+              filteredTransactionLogs.map(trx => (
+                <div key={trx.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-slate-50/60 px-1 rounded transition-colors">
+                  <div>
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <span className={`font-bold px-2 py-0.5 rounded ${trx.type === 'STOCK_IN' || trx.type === 'RETURN' ? 'bg-green-50 text-green-700' : trx.type === 'STOCK_OUT' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'}`}>
+                        {trx.type}
+                      </span>
+                      <span className="font-mono text-slate-500">{trx.transactionNumber}</span>
+                      {trx.status === 'CANCELLED' && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700">
+                          CANCELLED
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-slate-800 font-medium">{trx.itemName} <span className="text-slate-500 font-normal">({trx.categoryType})</span></p>
+                    <p className="text-slate-600 mt-0.5">{trx.notes || '-'}</p>
+                  </div>
+                  
+                  <div className="text-left sm:text-right flex flex-col sm:items-end bg-slate-50 sm:bg-transparent p-2 sm:p-0 rounded border border-slate-100 sm:border-transparent mt-1 sm:mt-0 shrink-0">
+                    <div className="flex items-center gap-2 sm:justify-end mb-1">
+                      <span className={`font-mono text-base font-bold ${trx.type === 'STOCK_IN' || trx.type === 'RETURN' || (trx.type === 'ADJUSTMENT' && trx.stockAfter > trx.stockBefore) ? 'text-green-600' : 'text-red-600'}`}>
+                        {trx.type === 'STOCK_IN' || trx.type === 'RETURN' || (trx.type === 'ADJUSTMENT' && trx.stockAfter > trx.stockBefore) ? '+' : '-'}{trx.quantity}
+                      </span>
+                      <span className="text-slate-500">{trx.unit}</span>
+                      {service.currentUser?.role === 'SUPERADMIN' && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTransaction(trx.id)}
+                          className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors ml-1"
+                          title="Hapus Transaksi (Superadmin)"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                    <span className="text-[11px] text-slate-600">Oleh: <span className="font-semibold">{trx.performedBy}</span></span>
+                    {trx.teamName && (
+                      <span className="text-[11px] text-slate-600">Team: <span className="font-semibold text-purple-700">{trx.teamName}</span></span>
+                    )}
+                    {trx.customerName && (
+                      <span className="text-[11px] text-slate-600">Pelanggan: <span className="font-semibold text-amber-700">{trx.customerName}</span></span>
+                    )}
+                    {trx.techName && !trx.teamName && (
+                      <span className="text-[11px] text-slate-600">Teknisi: <span className="font-semibold text-blue-700">{trx.techName}</span></span>
+                    )}
+                    <span className="text-[10px] text-slate-500 font-mono mt-0.5">
+                      {formatDateTimeWIB(trx.date)}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
